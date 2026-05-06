@@ -1,0 +1,6 @@
+{
+  "name": "Routine - ADHD Gantt Planner",
+  "description": "A minimal, ADHD-friendly Gantt planner and activity tracker that syncs with Google Sheets and Calendar.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["Google Sheets Integration", "Google Calendar Sync", "AI-Powered ADHD Coaching"]
+}

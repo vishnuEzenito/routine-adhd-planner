@@ -1,0 +1,41 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@theme inline {
+    --font-sans: 'Inter', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+    
+    --color-background: #EFEFEA;
+    --color-foreground: #2D3436;
+    
+    --color-card: #FFFFFF;
+    --color-card-foreground: #2D3436;
+    
+    --color-primary: #25384A;
+    --color-primary-foreground: #FFFFFF;
+    
+    --color-secondary: #636E72;
+    --color-secondary-foreground: #FFFFFF;
+    
+    --color-muted: #F1F2F6;
+    --color-muted-foreground: #B2BEC3;
+    
+    --color-accent: #DFF9FB;
+    --color-accent-foreground: #0097E6;
+    
+    --color-border: #E9ECEF;
+    
+    --radius-xl: 1rem;
+    --radius-2xl: 1.5rem;
+    --radius-3xl: 2rem;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
