@@ -1,357 +1,331 @@
-import { useEffect, useState, useRef } from 'react';
-import { googleApi, RoutineActivity } from '../lib/google-api';
-import { Button } from './ui/button';
-import { ChevronRight, ChevronLeft, Pill, AlarmClock, SmilePlus } from 'lucide-react';
-import { toast } from 'sonner';
-import { motion, AnimatePresence } from 'motion/react';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  ROUTINE, TODAY_PLAN, subjectById, topicById, taskById, toMin,
+  type LogEntry, type RoutineBlock
+} from '../data/routineData';
 
-interface CheckIn {
-  focus: number;
-  energy: number;
-  overwhelm: number;
-  mood: number;
+interface Props {
+  now: Date;
+  logs: LogEntry[];
+  addLog: (entry: Omit<LogEntry, 'ts'>) => void;
+  completeBlock: (id: string, done: boolean) => void;
+  completedIds: Set<string>;
+  accent: string;
+  focusMode?: boolean;
 }
 
-const SLIDER_PARAMS: { key: keyof CheckIn; label: string; low: string; high: string; color: string }[] = [
-  { key: 'focus',     label: 'Focus / Clarity',  low: 'Scattered',  high: 'Locked in',  color: '#25384A' },
-  { key: 'energy',    label: 'Energy Level',      low: 'Drained',    high: 'Energised',  color: '#7A8594' },
-  { key: 'overwhelm', label: 'Overwhelm',         low: 'Calm',       high: 'Overloaded', color: '#7A8594' },
-  { key: 'mood',      label: 'Mood',              low: 'Low',        high: 'Great',      color: '#25384A' },
-];
+export default function DailyTracker({ now, addLog, completeBlock, completedIds, accent, focusMode }: Props) {
+  const computedIdx = useMemo(() => {
+    const cur = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    let i = ROUTINE.findIndex(b => cur >= b.start && cur <= b.end);
+    if (i === -1) i = ROUTINE.findIndex(b => cur < b.start);
+    if (i === -1) i = ROUTINE.length - 1;
+    return i;
+  }, [now]);
 
-const PLACEHOLDER_TASKS = [
-  'Sub-task placeholder A',
-  'Sub-task placeholder B',
-  'Sub-task placeholder C',
-];
+  const [idx, setIdx] = useState(computedIdx);
+  useEffect(() => { setIdx(computedIdx); }, [computedIdx]);
 
-export default function DailyTracker() {
-  const [activities, setActivities] = useState<RoutineActivity[]>([]);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [completedIds, setCompletedIds] = useState<Set<string>>(new Set());
-  const [subDone, setSubDone] = useState<Set<number>>(new Set());
-  const [isLoading, setIsLoading] = useState(true);
-  const [remainingTime, setRemainingTime] = useState<string | null>(null);
-  const [checkIn, setCheckIn] = useState<CheckIn>({ focus: 3, energy: 3, overwhelm: 2, mood: 3 });
+  const [subDone, setSubDone] = useState<Record<string, boolean>>({});
   const [showCheckIn, setShowCheckIn] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const checkInRef = useRef<HTMLDivElement>(null);
+  const [showQuickLog, setShowQuickLog] = useState(false);
 
-  useEffect(() => { fetchDailyPlan(); }, []);
+  useEffect(() => { setSubDone({}); }, [idx]);
 
-  useEffect(() => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    updateRemainingTime();
-    timerRef.current = setInterval(updateRemainingTime, 1000);
-    return () => { if (timerRef.current) clearInterval(timerRef.current); };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentIndex, activities]);
+  const block = ROUTINE[idx];
+  const next = ROUTINE[idx + 1];
+  const assignment = TODAY_PLAN.assignments[block.id];
 
-  useEffect(() => { setSubDone(new Set()); }, [currentIndex]);
-
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (checkInRef.current && !checkInRef.current.contains(e.target as Node)) {
-        setShowCheckIn(false);
-      }
-    };
-    if (showCheckIn) document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [showCheckIn]);
-
-  const updateRemainingTime = () => {
-    const act = activities[currentIndex];
-    if (!act) return;
-    const now = new Date();
-    const [endH, endM] = act.endTime.split(':').map(Number);
-    const endTime = new Date();
-    endTime.setHours(endH, endM, 0, 0);
-    const diffSec = Math.floor((endTime.getTime() - now.getTime()) / 1000);
-    if (diffSec > 0) {
-      const mins = Math.floor(diffSec / 60);
-      const secs = diffSec % 60;
-      setRemainingTime(`${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`);
-    } else {
-      setRemainingTime('00:00');
+  const subtasks = useMemo(() => {
+    if (block.studySlot && assignment) {
+      const subj = subjectById(assignment.subject);
+      const topic = topicById(assignment.subject, assignment.topic);
+      const task = assignment.task ? taskById(assignment.task) : null;
+      const items: { label: string; kind: string; subj?: typeof subj }[] = [];
+      if (topic) items.push({ label: `Resume: ${topic.label}`, kind: 'topic', subj });
+      if (task)  items.push({ label: task.label, kind: 'task' });
+      items.push({ label: 'Phone in another room', kind: 'rule' });
+      items.push({ label: 'Mark stop-point when done', kind: 'rule' });
+      return items;
     }
-  };
+    return (block.sub || []).map(s => ({ label: s, kind: 'check' }));
+  }, [block, assignment]);
 
-  // Robust parse: handles en-dash (U+2013), em-dash (U+2014), hyphen-minus
-  const parseTimeRange = (range: string): { start: string; end: string } => {
-    const normalised = String(range)
-      .replace(/\u2013|\u2014/g, '-')   // en/em dash to hyphen
-      .replace(/\s*-\s*/g, '-');          // strip spaces around hyphen
-    const idx = normalised.indexOf('-');
-    if (idx === -1) return { start: normalised.trim() || '00:00', end: '00:00' };
-    return {
-      start: normalised.slice(0, idx).trim() || '00:00',
-      end:   normalised.slice(idx + 1).trim() || '00:00',
-    };
-  };
+  const remaining = useMemo(() => {
+    const [eh, em] = block.end.split(':').map(Number);
+    const end = new Date(now); end.setHours(eh, em, 0, 0);
+    let diff = Math.floor((end.getTime() - now.getTime()) / 1000);
+    diff = Math.max(0, diff);
+    const h = Math.floor(diff / 3600);
+    const m = Math.floor((diff % 3600) / 60);
+    const s = diff % 60;
+    return { h, m, s, total: diff };
+  }, [now, block]);
 
-  const fetchDailyPlan = async () => {
-    try {
-      setIsLoading(true);
-      const data = await googleApi.getRoutine();
-      if (data.values) {
-        const mapped = data.values.map((row: any[], index: number) => {
-          const { start, end } = parseTimeRange(row[0]);
-          return {
-            id: `daily-${index}`,
-            title: String(row[1] || ''),
-            startTime: start,
-            endTime: end,
-            type: 'activity' as const,
-            duration: 0,
-            notes: String(row[2] || ''),
-            supplements: String(row[3] || ''),
-          };
-        });
-        setActivities(mapped);
-        const now = new Date();
-        const cur = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-        const found = mapped.findIndex((a: RoutineActivity) => cur >= a.startTime && cur <= a.endTime);
-        if (found !== -1) setCurrentIndex(found);
-      }
-    } catch {
-      toast.error('Failed to load daily plan');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const blockLen = (toMin(block.end) - toMin(block.start)) * 60;
+  const elapsed = blockLen - remaining.total;
+  const progress = Math.max(0, Math.min(1, elapsed / Math.max(1, blockLen)));
+  const isStudy = block.studySlot;
+  const isComplete = completedIds.has(block.id);
 
-  const toggleComplete = (id: string) => {
-    const next = new Set(completedIds);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    setCompletedIds(next);
-    if (!completedIds.has(id)) toast.success('Block completed! Keep the momentum.');
-  };
-
-  const snooze = () => {
-    toast('Snoozed 10 minutes', { description: "You'll be reminded when this block restarts." });
-  };
-
-  if (isLoading) return <div className="p-8 text-center text-[#7A8594] text-sm tracking-wide">Focusing your day...</div>;
-  if (activities.length === 0) return <div className="p-8 text-center text-[#7A8594] text-sm tracking-wide">No activities found.</div>;
-
-  const current = activities[currentIndex];
-  const progress = (completedIds.size / activities.length) * 100;
-  const hasSupplements =
-    !!current.supplements &&
-    current.supplements.trim() !== '' &&
-    current.supplements !== 'undefined' &&
-    current.supplements !== '\u2014' &&
-    current.supplements !== '—';
+  const dotColor = isStudy && assignment
+    ? (subjectById(assignment.subject)?.accent || accent)
+    : accent;
 
   return (
-    <div className="mx-auto max-w-lg pb-10">
+    <div className="dv-wrap" data-focus={focusMode ? 'true' : 'false'}>
+      {!focusMode && (
+        <div className="dv-strip">
+          {ROUTINE.map((b, i) => {
+            const done = completedIds.has(b.id);
+            const cur = i === idx;
+            return (
+              <button
+                key={b.id}
+                className={`dv-strip-cell${done ? ' done' : ''}${cur ? ' current' : ''}`}
+                onClick={() => setIdx(i)}
+                title={`${b.start} ${b.title}`}
+                style={cur ? { '--c': accent } as React.CSSProperties : {}}
+              >
+                <span className="dv-strip-time">{b.start}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-      {/* ── Main card ── */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={currentIndex}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -8 }}
-          transition={{ duration: 0.18 }}
-        >
-          <div className="rounded-2xl overflow-hidden shadow-sm border border-[#E2E5EA]">
-
-            {/* ── Cloud Grey zone ── */}
-            <div className="bg-[#F2F4F6] px-6 pt-6 pb-6">
-
-              {/* Top row: time range + check-in */}
-              <div className="flex items-center justify-between mb-5">
-                <div className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#25384A] animate-pulse" />
-                  <span className="text-[11px] font-semibold text-[#7A8594] tracking-wide">
-                    {current.startTime} – {current.endTime}
-                  </span>
-                </div>
-
-                {/* Check-in */}
-                <div className="relative" ref={checkInRef}>
-                  <button
-                    onClick={() => setShowCheckIn(!showCheckIn)}
-                    title="How are you feeling?"
-                    className="w-8 h-8 rounded-xl bg-white hover:bg-[#25384A] border border-[#E2E5EA] hover:border-[#25384A] flex items-center justify-center transition-all group"
-                  >
-                    <SmilePlus size={15} className="text-[#7A8594] group-hover:text-white" />
-                  </button>
-                  <AnimatePresence>
-                    {showCheckIn && (
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0.95, y: -4 }}
-                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.95, y: -4 }}
-                        transition={{ duration: 0.15 }}
-                        className="absolute right-0 top-10 z-50 w-72 bg-white rounded-xl shadow-2xl shadow-[#25384A]/15 border border-[#E2E5EA] p-5"
-                      >
-                        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#7A8594] mb-4">How are you right now?</p>
-                        <div className="space-y-4">
-                          {SLIDER_PARAMS.map(({ key, label, low, high, color }) => (
-                            <div key={key}>
-                              <div className="flex items-center justify-between mb-1">
-                                <span className="text-xs font-semibold text-[#25384A]">{label}</span>
-                                <span className="text-xs font-mono font-bold" style={{ color }}>{checkIn[key]}/5</span>
-                              </div>
-                              <input
-                                type="range" min={0} max={5} step={1}
-                                value={checkIn[key]}
-                                onChange={(e) => setCheckIn(prev => ({ ...prev, [key]: Number(e.target.value) }))}
-                                style={{ accentColor: color }}
-                                className="w-full h-1.5 cursor-pointer"
-                              />
-                              <div className="flex justify-between text-[10px] text-[#7A8594]/60 mt-0.5">
-                                <span>{low}</span><span>{high}</span>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                        <Button
-                          size="sm"
-                          className="w-full mt-4 rounded-xl bg-[#25384A] hover:bg-[#1a2a38] text-white font-bold text-xs h-8 shadow-none border-0"
-                          onClick={() => { toast.success('Check-in logged!'); setShowCheckIn(false); }}
-                        >
-                          Log Check-in
-                        </Button>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              </div>
-
-              {/* Timer — hero */}
-              <div className="font-mono font-black text-[4.5rem] lg:text-[5.5rem] text-[#25384A] tracking-tighter leading-none mb-1 tabular-nums">
-                {remainingTime || '--:--'}
-              </div>
-              <p className="text-[10px] font-semibold text-[#7A8594] uppercase tracking-widest mb-5">remaining</p>
-
-              {/* Title */}
-              <h3 className="text-xl font-bold text-[#25384A] leading-snug">
-                {current.title}
-              </h3>
+      <div className="dv-card">
+        <div className="dv-timer-zone">
+          <div className="dv-meta">
+            <div className="dv-time-range">
+              <span className="dv-dot" style={{ background: dotColor }} />
+              <span>{block.start} – {block.end}</span>
+              <span className="dv-kind">{block.kind}</span>
             </div>
+            <div className="dv-meta-actions">
+              <button className="dv-mini-btn" onClick={() => setShowCheckIn(true)} title="How are you?">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="12" cy="12" r="10"/><path d="M9 9h.01M15 9h.01M8 14s1.5 2 4 2 4-2 4-2"/>
+                </svg>
+              </button>
+              <button className="dv-mini-btn" onClick={() => setShowQuickLog(true)} title="Quick log">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M12 5v14M5 12h14"/>
+                </svg>
+              </button>
+            </div>
+          </div>
 
-            {/* ── White zone ── */}
-            <div className="bg-white px-6 pt-6 pb-8 space-y-6">
+          <div className="dv-timer">
+            <span className="dv-timer-num">{String(remaining.m + remaining.h * 60).padStart(2, '0')}</span>
+            <span className="dv-timer-colon">:</span>
+            <span className="dv-timer-num">{String(remaining.s).padStart(2, '0')}</span>
+          </div>
+          <div className="dv-timer-label">REMAINING</div>
 
-              {/* Notes */}
-              {(current.notes || hasSupplements) && (
-                <div className="space-y-3">
-                  {current.notes && (
-                    <p className="text-sm text-[#7A8594] leading-relaxed">
-                      {current.notes}
-                    </p>
-                  )}
-                  {hasSupplements && (
-                    <p className="text-sm text-[#7A8594]/70 leading-relaxed">
-                      <Pill size={11} className="inline mr-1.5 mb-0.5 text-[#7A8594]/50" />
-                      {current.supplements}
-                    </p>
-                  )}
-                </div>
-              )}
+          <div className="dv-progress">
+            <div className="dv-progress-fill" style={{ width: `${progress * 100}%`, background: accent }} />
+          </div>
 
-              {/* Sub-tasks */}
-              <div className="space-y-4 py-2">
-                {PLACEHOLDER_TASKS.map((sub, i) => (
-                  <button
-                    key={i}
-                    onClick={() => {
-                      const next = new Set(subDone);
-                      if (next.has(i)) next.delete(i); else next.add(i);
-                      setSubDone(next);
-                    }}
-                    className="w-full flex items-center gap-3 group text-left"
-                  >
-                    <span className={`w-4 h-4 rounded-md border-2 flex-shrink-0 transition-all flex items-center justify-center
-                      ${subDone.has(i) ? 'bg-[#25384A] border-[#25384A]' : 'border-[#D0D5DD] group-hover:border-[#25384A]/40'}`}>
-                      {subDone.has(i) && (
-                        <svg viewBox="0 0 10 10" className="w-3 h-3 fill-none stroke-white stroke-[2.5]">
-                          <polyline points="2,5 4,8 8,2" />
+          <h2 className="dv-title">{block.title}</h2>
+
+          {isStudy && assignment && (
+            <div className="dv-pill-row">
+              {(() => {
+                const subj = subjectById(assignment.subject);
+                const task = assignment.task ? taskById(assignment.task) : null;
+                if (!subj) return null;
+                return (
+                  <>
+                    <span className="dv-pill" style={{ background: subj.accent + '15', color: subj.accent, borderColor: subj.accent + '40' }}>
+                      {subj.name}
+                    </span>
+                    {task && (
+                      <span className="dv-pill dv-pill-task">
+                        {task.label.length > 32 ? task.label.slice(0, 32) + '…' : task.label}
+                      </span>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
+          )}
+        </div>
+
+        <div className="dv-content">
+          {block.notes && <p className="dv-notes">{block.notes}</p>}
+
+          {subtasks.length > 0 && (
+            <ul className="dv-sublist">
+              {subtasks.map((sub, i) => {
+                const k = `${block.id}-${i}`;
+                const done = !!subDone[k];
+                return (
+                  <li key={i} className={`dv-sub${done ? ' done' : ''}${sub.kind === 'topic' ? ' is-topic' : ''}`}>
+                    <button
+                      className="dv-sub-check"
+                      onClick={() => setSubDone(s => ({ ...s, [k]: !done }))}
+                      style={done && sub.kind === 'topic' && sub.subj ? { background: sub.subj.accent, borderColor: sub.subj.accent } : {}}
+                    >
+                      {done && (
+                        <svg viewBox="0 0 10 10" width="11" height="11">
+                          <polyline points="2,5 4,8 8,2" fill="none" stroke="white" strokeWidth="2"/>
                         </svg>
                       )}
-                    </span>
-                    <span className={`text-sm transition-colors ${subDone.has(i) ? 'line-through text-[#7A8594]/30' : 'text-[#25384A]'}`}>
-                      {sub}
-                    </span>
-                  </button>
-                ))}
-              </div>
+                    </button>
+                    <span className="dv-sub-label">{sub.label}</span>
+                    {sub.kind === 'topic' && !done && (
+                      <button className="dv-sub-other">change</button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
 
-              {/* Complete button */}
+          <button
+            className={`dv-complete${isComplete ? ' done' : ''}`}
+            onClick={() => completeBlock(block.id, !isComplete)}
+          >
+            {isComplete ? '✓ Block completed' : 'Complete block'}
+          </button>
+
+          <div className="dv-foot">
+            <button className="dv-foot-btn">Reschedule</button>
+            <button className="dv-foot-btn">Snooze 10m</button>
+            {isStudy && (
               <button
-                onClick={() => toggleComplete(current.id)}
-                className={`w-full py-4 rounded-xl font-bold text-sm transition-all tracking-wide mt-2
-                  ${completedIds.has(current.id)
-                    ? 'bg-[#F2F4F6] text-[#7A8594] hover:bg-[#e6e9ed]'
-                    : 'bg-[#25384A] text-white hover:bg-[#1a2a38]'}`}
+                className="dv-foot-btn dv-foot-stop"
+                onClick={() => addLog({ type: 'note', label: `Stopped: ${block.title} — mark resume point` })}
               >
-                {completedIds.has(current.id) ? '✓ Block Completed' : 'Complete Block'}
+                Mark stop-point
               </button>
-
-              {/* Secondary actions */}
-              <div className="flex gap-3 mt-4">
-                <button className="flex-1 py-3 px-4 rounded-xl border border-[#E2E5EA] text-[12px] font-semibold text-[#7A8594] hover:border-[#25384A] hover:text-[#25384A] transition-all tracking-wide">
-                  Reschedule
-                </button>
-                <button
-                  onClick={snooze}
-                  className="flex-1 py-3 px-4 rounded-xl border border-[#E2E5EA] text-[12px] font-semibold text-[#7A8594] hover:border-[#25384A] hover:text-[#25384A] transition-all tracking-wide flex items-center justify-center gap-1.5"
-                >
-                  <AlarmClock size={12} />
-                  Snooze
-                </button>
-              </div>
-            </div>
-          </div>
-        </motion.div>
-      </AnimatePresence>
-
-      {/* ── Progress + Next Up ── */}
-      <div className="mt-4 space-y-3">
-        {/* Thin progress bar */}
-        <div className="flex items-center gap-3">
-          <div className="flex-1 bg-[#F2F4F6] h-[2px] rounded-full overflow-hidden">
-            <motion.div
-              initial={{ width: 0 }}
-              animate={{ width: `${progress}%` }}
-              className="bg-[#5F7F99] h-full"
-            />
-          </div>
-          <span className="text-[10px] font-semibold text-[#7A8594] shrink-0 tabular-nums">
-            {completedIds.size}/{activities.length}
-          </span>
-        </div>
-
-        {/* Next Up */}
-        <div className="flex items-center justify-between px-1">
-          <div>
-            <span className="text-[10px] font-semibold text-[#7A8594]/50 uppercase tracking-widest">
-              Next{activities[currentIndex + 1] ? ` · ${activities[currentIndex + 1].startTime}` : ''}
-            </span>
-            <div className="text-sm font-semibold text-[#25384A]">
-              {activities[currentIndex + 1]?.title || 'End of Schedule'}
-            </div>
-          </div>
-          <div className="flex gap-1">
-            <button
-              disabled={currentIndex === 0}
-              onClick={() => setCurrentIndex(i => i - 1)}
-              className="w-8 h-8 rounded-xl flex items-center justify-center text-[#7A8594] hover:bg-[#F2F4F6] disabled:opacity-25 transition-all"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <button
-              disabled={currentIndex === activities.length - 1}
-              onClick={() => setCurrentIndex(i => i + 1)}
-              className="w-8 h-8 rounded-xl flex items-center justify-center text-[#7A8594] hover:bg-[#F2F4F6] disabled:opacity-25 transition-all"
-            >
-              <ChevronRight size={16} />
-            </button>
+            )}
           </div>
         </div>
+      </div>
+
+      <div className="dv-nav">
+        <button onClick={() => setIdx(Math.max(0, idx - 1))} disabled={idx === 0}>‹ Prev</button>
+        <span className="dv-nav-next">
+          <span className="dv-nav-label">NEXT · {next?.start || '—'}</span>
+          <span className="dv-nav-title">{next?.title || 'End of day'}</span>
+        </span>
+        <button onClick={() => setIdx(Math.min(ROUTINE.length - 1, idx + 1))} disabled={idx === ROUTINE.length - 1}>Next ›</button>
+      </div>
+
+      {showCheckIn && (
+        <CheckInPopup
+          onClose={() => setShowCheckIn(false)}
+          onLog={(payload) => { addLog(payload); setShowCheckIn(false); }}
+          accent={accent}
+        />
+      )}
+      {showQuickLog && (
+        <QuickLogPopup
+          onClose={() => setShowQuickLog(false)}
+          onLog={(payload) => { addLog(payload); setShowQuickLog(false); }}
+          accent={accent}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── Check-in popup ──
+function CheckInPopup({ onClose, onLog, accent }: { onClose: () => void; onLog: (e: Omit<LogEntry, 'ts'>) => void; accent: string }) {
+  const [v, setV] = useState({ focus: 3, energy: 3, overwhelm: 2, mood: 3 });
+  const [note, setNote] = useState('');
+  const params = [
+    { k: 'focus' as const,     label: 'Focus / Clarity', low: 'Scattered',  high: 'Locked-in' },
+    { k: 'energy' as const,    label: 'Energy',          low: 'Drained',    high: 'Energised' },
+    { k: 'overwhelm' as const, label: 'Overwhelm',       low: 'Calm',       high: 'Overloaded' },
+    { k: 'mood' as const,      label: 'Mood',            low: 'Low',        high: 'Great' },
+  ];
+  return (
+    <div className="dv-popup-bg" onClick={onClose}>
+      <div className="dv-popup" onClick={e => e.stopPropagation()}>
+        <div className="dv-popup-head">
+          <span>How are you right now?</span>
+          <button onClick={onClose}>×</button>
+        </div>
+        {params.map(p => (
+          <div className="dv-slider" key={p.k}>
+            <div className="dv-slider-row">
+              <span>{p.label}</span><b>{v[p.k]}/5</b>
+            </div>
+            <input type="range" min={1} max={5} step={1} value={v[p.k]}
+              style={{ accentColor: accent }}
+              onChange={e => setV({ ...v, [p.k]: +e.target.value })} />
+            <div className="dv-slider-foot"><span>{p.low}</span><span>{p.high}</span></div>
+          </div>
+        ))}
+        <textarea
+          placeholder="Optional — how are you feeling? (free-text)"
+          value={note}
+          onChange={e => setNote(e.target.value)}
+        />
+        <button
+          className="dv-popup-cta"
+          style={{ background: accent }}
+          onClick={() => onLog({
+            type: 'checkin',
+            label: `Focus ${v.focus}, Energy ${v.energy}, Overwhelm ${v.overwhelm}, Mood ${v.mood}${note ? ` — ${note}` : ''}`,
+          })}
+        >
+          Log Check-in
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── Quick log popup ──
+type LogType = LogEntry['type'];
+
+function QuickLogPopup({ onClose, onLog, accent }: { onClose: () => void; onLog: (e: Omit<LogEntry, 'ts'>) => void; accent: string }) {
+  const [type, setType] = useState<LogType>('note');
+  const [label, setLabel] = useState('');
+  const types: { id: LogType; label: string }[] = [
+    { id: 'note',        label: 'Feeling / note' },
+    { id: 'distraction', label: 'Distraction' },
+    { id: 'meal',        label: 'Meal' },
+    { id: 'meds',        label: 'Meds' },
+    { id: 'sleep',       label: 'Sleep' },
+  ];
+  return (
+    <div className="dv-popup-bg" onClick={onClose}>
+      <div className="dv-popup" onClick={e => e.stopPropagation()}>
+        <div className="dv-popup-head">
+          <span>Quick log</span>
+          <button onClick={onClose}>×</button>
+        </div>
+        <div className="dv-quicklog-types">
+          {types.map(t => (
+            <button
+              key={t.id}
+              className={`dv-qchip${type === t.id ? ' active' : ''}`}
+              style={type === t.id ? { borderColor: accent, color: accent } : {}}
+              onClick={() => setType(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <textarea
+          placeholder="What happened?"
+          value={label}
+          onChange={e => setLabel(e.target.value)}
+          autoFocus
+        />
+        <button
+          className="dv-popup-cta"
+          style={{ background: accent }}
+          disabled={!label.trim()}
+          onClick={() => onLog({ type, label: label.trim() })}
+        >
+          Log
+        </button>
       </div>
     </div>
   );

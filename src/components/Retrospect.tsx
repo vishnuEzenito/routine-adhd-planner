@@ -1,126 +1,204 @@
-import { useState } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
-import { Button } from './ui/button';
-import { Textarea } from './ui/textarea';
-import { Label } from './ui/label';
-import { Checkbox } from './ui/checkbox';
-import { Star, MessageSquare, Save, Trash2, Trophy, Zap, CloudOff, RefreshCw } from 'lucide-react';
-import { toast } from 'sonner';
-import { motion } from 'motion/react';
+import { useState, useMemo } from 'react';
+import { SUBJECTS } from '../data/routineData';
+import type { LogEntry } from '../data/routineData';
 
-export default function Retrospect() {
-  const [mood, setMood] = useState<number | null>(null);
-  const [reflection, setReflection] = useState('');
-  const [didWell, setDidWell] = useState<string[]>([]);
-  const [isSaving, setIsSaving] = useState(false);
+interface Props {
+  accent: string;
+  logs: LogEntry[];
+}
 
-  const handleSave = async () => {
-    if (!mood && !reflection) {
-      toast.error('Please add some thoughts or a mood rating.');
-      return;
+type HeatMap = Record<string, { sum: number; n: number }>;
+
+function heatColor(v: number, accent: string): string {
+  if (!v || v < 0.5) return 'rgba(180,180,180,0.08)';
+  const alpha = Math.min(1, v / 5);
+  return `color-mix(in oklab, ${accent} ${Math.round(alpha * 100)}%, white)`;
+}
+
+export default function Retrospect({ accent, logs }: Props) {
+  const [range, setRange] = useState<'week' | 'month'>('week');
+
+  const heat = useMemo<HeatMap>(() => {
+    const m: HeatMap = {};
+    logs.forEach(l => {
+      if (l.type !== 'checkin') return;
+      const d   = new Date(l.ts);
+      const dow = (d.getDay() + 6) % 7;
+      const hr  = d.getHours();
+      const moodMatch   = l.label.match(/Mood (\d)/);
+      const energyMatch = l.label.match(/Energy (\d)/);
+      const mood   = parseInt(moodMatch?.[1]   || '3');
+      const energy = parseInt(energyMatch?.[1] || '3');
+      const score  = (mood + energy) / 2;
+      const k = `${dow}-${hr}`;
+      if (!m[k]) m[k] = { sum: 0, n: 0 };
+      m[k].sum += score;
+      m[k].n   += 1;
+    });
+    return m;
+  }, [logs]);
+
+  const subjectHours: Record<string, number> = { math: 7, electronics: 5, cs: 5, biomed: 1.75, handson: 4.5 };
+  const totalHours = Object.values(subjectHours).reduce((a, b) => a + b, 0);
+
+  const distractions = useMemo(() => logs.filter(l => l.type === 'distraction').slice(-10), [logs]);
+  const adherenceWeek = [0.85, 0.7, 0.78, 0.5, 0.92, 0.68, 0.84];
+  const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const hours = Array.from({ length: 17 }).map((_, i) => 6 + i);
+
+  const byHour = hours.map(h => {
+    let sum = 0, n = 0;
+    for (let d = 0; d < 7; d++) {
+      const v = heat[`${d}-${h}`];
+      if (v) { sum += v.sum; n += v.n; }
     }
-    
-    setIsSaving(true);
-    // Simulate saving to sheet for now, as we'd need a specific column structure
-    setTimeout(() => {
-      setIsSaving(false);
-      toast.success('Retrospection saved! Great job reflecting.');
-      setMood(null);
-      setReflection('');
-      setDidWell([]);
-    }, 1000);
-  };
-
-  const toggleDidWell = (item: string) => {
-    setDidWell(prev => 
-      prev.includes(item) ? prev.filter(i => i !== item) : [...prev, item]
-    );
-  };
+    return { h, score: n ? sum / n : 0 };
+  });
+  const maxScore = Math.max(1, ...byHour.map(b => b.score));
+  const top3 = [...byHour].sort((a, b) => b.score - a.score).slice(0, 3);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-12 pb-24">
-      <div className="text-center space-y-3">
-        <h2 className="text-4xl font-bold tracking-tight text-[#1E272E]">Daily Retrospect</h2>
-        <p className="text-lg text-secondary font-medium">Review your day to refine tomorrow's framework.</p>
+    <div className="rt-wrap">
+      <div className="rt-section-head">
+        <h2>Retrospect</h2>
+        <span className="rt-section-sub">Patterns from your logs. The point is to see — not to judge.</span>
+        <div className="rt-range">
+          {(['week', 'month'] as const).map(r => (
+            <button key={r} className={range === r ? 'active' : ''} onClick={() => setRange(r)}
+              style={range === r ? { background: accent, color: 'white' } : {}}>
+              This {r}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="grid gap-8">
-        <Card className="border border-border shadow-sm bg-white rounded-[2rem] overflow-hidden">
-          <CardHeader className="p-8 lg:p-10 border-b border-border bg-gray-50/50">
-            <CardTitle className="text-xl font-bold">How was your focus energy?</CardTitle>
-            <CardDescription className="text-sm font-medium">Rate the quality of your executive function today.</CardDescription>
-          </CardHeader>
-          <CardContent className="p-10 lg:p-12">
-            <div className="flex justify-between items-center max-w-md mx-auto">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <button
-                  key={star}
-                  onClick={() => setMood(star)}
-                  className={`group transition-all p-4 rounded-[1.5rem] flex flex-col items-center gap-3
-                    ${mood === star ? 'bg-primary/10 text-primary scale-110 shadow-inner' : 'text-slate-200 hover:text-primary/40 hover:bg-gray-50'}`}
-                >
-                  <Star size={40} fill={mood && mood >= star ? "currentColor" : "none"} strokeWidth={1.5} />
-                  <span className={`text-[10px] font-bold uppercase tracking-widest transition-opacity ${mood === star ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
-                    {star === 1 ? 'Taxed' : star === 3 ? 'Balanced' : star === 5 ? 'Flow' : ''}
-                  </span>
-                </button>
+      <div className="rt-grid">
+        {/* Heatmap */}
+        <div className="rt-card rt-card-heat">
+          <div className="rt-card-head">
+            <h3>Mood × Energy heatmap</h3>
+            <span>When you're typically high vs low. Use bright zones for hard work.</span>
+          </div>
+          <div className="rt-heat">
+            <div className="rt-heat-row rt-heat-axis">
+              <div />
+              {hours.map(h => (
+                <div key={h} className="rt-heat-h">{h % 3 === 0 ? String(h).padStart(2, '0') : ''}</div>
               ))}
             </div>
-          </CardContent>
-        </Card>
+            {WEEK_DAYS.map((d, di) => (
+              <div key={d} className="rt-heat-row">
+                <div className="rt-heat-d">{d}</div>
+                {hours.map(h => {
+                  const v = heat[`${di}-${h}`];
+                  const score = v ? v.sum / v.n : 0;
+                  return (
+                    <div key={h} className="rt-heat-cell"
+                      style={{ background: heatColor(score, accent) }}
+                      title={v ? `${score.toFixed(1)}/5 (n=${v.n})` : 'no data'} />
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+          <div className="rt-heat-legend">
+            <span>Drained</span>
+            <div className="rt-heat-scale">
+              {[1, 2, 3, 4, 5].map(v => (
+                <span key={v} style={{ background: heatColor(v, accent) }} />
+              ))}
+            </div>
+            <span>Locked-in</span>
+          </div>
+        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <Card className="border border-border shadow-sm bg-white rounded-[2rem] overflow-hidden">
-            <CardHeader className="p-8 border-b border-border bg-gray-50/50">
-              <CardTitle className="text-lg font-bold">Key Wins</CardTitle>
-            </CardHeader>
-            <CardContent className="p-8 grid gap-3">
-               {[
-                 { id: 'timebox', icon: <Trophy size={16} />, label: 'Stayed in Timeboxes' },
-                 { id: 'start', icon: <Zap size={16} />, label: 'Easier Initialization' },
-                 { id: 'transition', icon: <MessageSquare size={16} />, label: 'Smooth Transitions' },
-                 { id: 'rest', icon: <CloudOff size={16} />, label: 'Intentional Rest' },
-               ].map((item) => (
-                 <div 
-                  key={item.id}
-                  onClick={() => toggleDidWell(item.id)}
-                  className={`flex items-center gap-4 p-5 rounded-2xl border-2 transition-all cursor-pointer
-                    ${didWell.includes(item.id) 
-                      ? 'border-primary bg-primary/5 text-primary shadow-sm' 
-                      : 'border-border bg-transparent hover:border-border/80 text-secondary'}`}
-                 >
-                   <div className={`${didWell.includes(item.id) ? 'text-primary' : 'text-muted-foreground'}`}>{item.icon}</div>
-                   <span className="text-sm font-bold">{item.label}</span>
-                 </div>
-               ))}
-            </CardContent>
-          </Card>
+        {/* Best hours */}
+        <div className="rt-card">
+          <div className="rt-card-head"><h3>Best hours for deep work</h3></div>
+          <div className="rt-best-bars">
+            {byHour.map(b => (
+              <div key={b.h} className="rt-best-col">
+                <div className="rt-best-bar"
+                  style={{
+                    height: `${(b.score / maxScore) * 100}%`,
+                    background: top3.find(t => t.h === b.h) ? accent : '#cdd2d6',
+                  }} />
+                <span>{b.h}</span>
+              </div>
+            ))}
+          </div>
+          <div className="rt-best-list">
+            <span>Top deep-work windows:</span>
+            {top3.map(t => <b key={t.h}>{String(t.h).padStart(2, '0')}:00</b>)}
+          </div>
+        </div>
 
-          <Card className="border border-border shadow-sm bg-white rounded-[2rem] overflow-hidden flex flex-col">
-            <CardHeader className="p-8 border-b border-border bg-gray-50/50">
-              <CardTitle className="text-lg font-bold">Tomorrow's Pivot</CardTitle>
-            </CardHeader>
-            <CardContent className="p-8 flex-1 flex flex-col gap-6">
-              <Textarea 
-                placeholder="What one small change would make tomorrow feel smoother?"
-                value={reflection}
-                onChange={(e) => setReflection(e.target.value)}
-                className="flex-1 rounded-2xl border-border bg-gray-50/30 p-6 resize-none focus:bg-white transition-all text-sm font-medium leading-relaxed min-h-[200px]"
-              />
-              <Button 
-                onClick={handleSave} 
-                disabled={isSaving}
-                className="w-full rounded-2xl py-6 h-auto text-base font-bold shadow-xl shadow-primary/20 bg-primary hover:scale-[1.02] active:scale-[0.98] transition-all"
-              >
-                {isSaving ? (
-                  <RefreshCw size={18} className="mr-2 animate-spin" />
-                ) : (
-                  <Save size={18} className="mr-2" />
-                )}
-                {isSaving ? 'Logging Review...' : 'Save Retrospect'}
-              </Button>
-            </CardContent>
-          </Card>
+        {/* Subject distribution */}
+        <div className="rt-card">
+          <div className="rt-card-head"><h3>Where your hours actually went</h3></div>
+          <div className="rt-dist">
+            {SUBJECTS.map(s => {
+              const h   = subjectHours[s.id] || 0;
+              const pct = (h / totalHours) * 100;
+              return (
+                <div key={s.id} className="rt-dist-row">
+                  <span className="rt-dist-name">
+                    <span className="rt-dist-letter" style={{ background: s.accent }}>{s.short}</span>
+                    {s.name}
+                  </span>
+                  <span className="rt-dist-bar">
+                    <span style={{ width: `${pct}%`, background: s.accent }} />
+                  </span>
+                  <span className="rt-dist-num">{h}h</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Adherence */}
+        <div className="rt-card">
+          <div className="rt-card-head">
+            <h3>Routine adherence</h3>
+            <span>% of blocks completed each day.</span>
+          </div>
+          <div className="rt-adher">
+            {WEEK_DAYS.map((d, i) => (
+              <div key={d} className="rt-adher-col">
+                <div className="rt-adher-bar">
+                  <div style={{ height: `${adherenceWeek[i] * 100}%`, background: accent }} />
+                </div>
+                <span className="rt-adher-pct">{Math.round(adherenceWeek[i] * 100)}</span>
+                <span className="rt-adher-day">{d}</span>
+              </div>
+            ))}
+          </div>
+          <div className="rt-streak">Streak: <b>4 days</b> &nbsp;·&nbsp; Best: <b>11 days</b></div>
+        </div>
+
+        {/* Distractions */}
+        <div className="rt-card rt-card-wide">
+          <div className="rt-card-head">
+            <h3>What derailed you</h3>
+            <span>Recent distractions worth noticing.</span>
+          </div>
+          {distractions.length === 0 ? (
+            <div className="rt-empty">No distractions logged this week. Either you were focused — or you forgot to log.</div>
+          ) : (
+            <ul className="rt-distract-list">
+              {distractions.map((l, i) => {
+                const t = new Date(l.ts);
+                return (
+                  <li key={i}>
+                    <span className="rt-distract-time">
+                      {t.toLocaleDateString(undefined, { weekday: 'short' })} {String(t.getHours()).padStart(2, '0')}:{String(t.getMinutes()).padStart(2, '0')}
+                    </span>
+                    <span className="rt-distract-label">{l.label}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       </div>
     </div>

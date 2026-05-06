@@ -1,22 +1,57 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { googleApi } from './lib/google-api';
-import { Button } from './components/ui/button';
 import { Toaster } from './components/ui/sonner';
 import { toast } from 'sonner';
-import { Layout, Calendar, Brain, LogOut, History } from 'lucide-react';
-import GanttPlanner from './components/GanttPlanner';
 import DailyTracker from './components/DailyTracker';
-import ADHDCoach from './components/ADHDCoach';
+import MasterSchedule from './components/MasterSchedule';
+import PlanView from './components/PlanView';
 import Retrospect from './components/Retrospect';
-import { motion, AnimatePresence } from 'motion/react';
+import LogPanel from './components/LogPanel';
+import { SEED_LOGS, type LogEntry } from './data/routineData';
+
+const ACCENT = '#0097E6';
+
+type View = 'daily' | 'master' | 'plan' | 'retro';
+
+const NAV: { id: View; label: string; icon: React.ReactNode }[] = [
+  {
+    id: 'daily',
+    label: 'Today',
+    icon: <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="8" cy="8" r="6"/><path d="M8 4v4l2.5 1.5"/></svg>,
+  },
+  {
+    id: 'master',
+    label: 'Master',
+    icon: <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/></svg>,
+  },
+  {
+    id: 'plan',
+    label: 'Plan',
+    icon: <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M5 4h9M5 8h9M5 12h9M2 4h.01M2 8h.01M2 12h.01"/></svg>,
+  },
+  {
+    id: 'retro',
+    label: 'Retrospect',
+    icon: <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M2 13V3M2 13h12M5 11V8M8 11V5M11 11V7"/></svg>,
+  },
+];
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
-  const [activeTab, setActiveTab ] = useState('tracker');
+  const [view, setView] = useState<View>('daily');
+  const [logs, setLogs] = useState<LogEntry[]>(SEED_LOGS);
+  const [now, setNow] = useState(new Date());
+  const [completedIds, setCompletedIds] = useState<Set<string>>(new Set());
+  const [logsOpen, setLogsOpen] = useState(false);
+
+  // Live clock
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     checkAuth();
-    
     const handleMessage = (event: MessageEvent) => {
       if (event.data?.type === 'OAUTH_AUTH_SUCCESS') {
         setIsAuthenticated(true);
@@ -31,7 +66,7 @@ export default function App() {
     try {
       const { isAuthenticated } = await googleApi.getStatus();
       setIsAuthenticated(isAuthenticated);
-    } catch (error) {
+    } catch {
       setIsAuthenticated(false);
     }
   };
@@ -40,7 +75,7 @@ export default function App() {
     try {
       const { url } = await googleApi.getAuthUrl();
       window.open(url, 'oauth_popup', 'width=600,height=700');
-    } catch (error) {
+    } catch {
       toast.error('Failed to start login flow');
     }
   };
@@ -51,86 +86,89 @@ export default function App() {
     toast.info('Logged out');
   };
 
-  return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col font-sans">
-      <header className="h-16 px-6 lg:px-8 flex items-center justify-between border-b border-border bg-white sticky top-0 z-50">
-        <div className="flex items-center space-x-4">
-          <div className="w-8 h-8 bg-primary rounded-md flex items-center justify-center text-white font-bold leading-none">R</div>
-          <h1 className="text-lg font-semibold tracking-tight text-[#1E272E]">Routine</h1>
-          <span className="text-[10px] font-bold px-2 py-1 bg-accent text-accent-foreground rounded uppercase tracking-wider">Synced</span>
-        </div>
-        
-        <nav className="flex items-center space-x-1 lg:space-x-6">
-          <div className="hidden md:flex space-x-1">
-            {[
-              { id: 'tracker', label: 'Daily View', icon: <Layout size={14} /> },
-              { id: 'planner', label: 'Master Schedule', icon: <Calendar size={14} /> },
-              { id: 'review', label: 'Retrospect', icon: <History size={14} /> },
-              { id: 'coach', label: 'AI Coach', icon: <Brain size={14} /> },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-4 py-2 text-sm font-medium transition-all flex items-center gap-2 rounded-md
-                  ${activeTab === tab.id 
-                    ? 'text-primary bg-primary/5 shadow-sm' 
-                    : 'text-secondary hover:bg-gray-50'}`}
-              >
-                {tab.icon}
-                {tab.label}
-              </button>
-            ))}
-          </div>
-          
-          <div className="h-4 w-[1px] bg-border hidden md:block mx-2"></div>
+  const addLog = useCallback((entry: Omit<LogEntry, 'ts'>) => {
+    setLogs(prev => [...prev, { ts: Date.now(), ...entry }]);
+  }, []);
 
-          <Button 
-            variant="ghost" 
-            size="sm" 
-            onClick={isAuthenticated ? handleLogout : handleLogin}
-            className="text-secondary hover:text-destructive text-xs font-semibold"
-          >
-            {isAuthenticated ? (
-              <><LogOut size={14} className="mr-2" />Exit</>
-            ) : (
-              <>Connect Google Calendar</>
-            )}
-          </Button>
+  const completeBlock = useCallback((id: string, done: boolean) => {
+    setCompletedIds(prev => {
+      const next = new Set(prev);
+      if (done) next.add(id); else next.delete(id);
+      return next;
+    });
+    addLog({ type: 'block_complete', label: done ? `Block completed: ${id}` : `Block reopened: ${id}` });
+  }, [addLog]);
+
+  const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+  return (
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg)', color: 'var(--ink)', fontFamily: 'var(--font-sans, Inter, sans-serif)' }}>
+      <header className="app-header">
+        <div className="app-brand">
+          <div className="app-logo">R</div>
+          <div className="app-title">Routine</div>
+          <div className="app-synced">{isAuthenticated ? 'Synced' : 'Local'}</div>
+        </div>
+
+        <nav className="app-nav">
+          {NAV.map(n => (
+            <button
+              key={n.id}
+              className={`app-nav-btn${view === n.id ? ' active' : ''}`}
+              onClick={() => setView(n.id)}
+            >
+              {n.icon}
+              {n.label}
+            </button>
+          ))}
         </nav>
+
+        <div className="app-right">
+          <div className="app-time">{timeStr}</div>
+          <button className="app-iconbtn" title="Log timeline" onClick={() => setLogsOpen(o => !o)}>
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="M3 2h7a3 3 0 013 3v9H6a3 3 0 01-3-3V2z"/><path d="M3 2v9a3 3 0 003 3"/>
+            </svg>
+            <span className="badge" />
+          </button>
+          <button
+            onClick={isAuthenticated ? handleLogout : handleLogin}
+            style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', padding: '6px 12px', borderRadius: 8, background: 'none', border: '1px solid var(--line)', cursor: 'pointer' }}
+          >
+            {isAuthenticated ? 'Sign out' : 'Connect Google Calendar'}
+          </button>
+        </div>
       </header>
 
-      <main className="h-[calc(100vh-64px)] overflow-y-auto p-4 lg:p-8">
-        {/* Mobile Nav */}
-        <div className="md:hidden flex overflow-x-auto gap-2 pb-4">
-           {['tracker', 'planner', 'review', 'coach'].map(t => (
-             <Button
-              key={t}
-              size="sm"
-              variant={activeTab === t ? 'default' : 'outline'}
-              onClick={() => setActiveTab(t)}
-              className="capitalize whitespace-nowrap rounded-full px-4"
-             >
-               {t}
-             </Button>
-           ))}
-        </div>
-
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeTab}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.15 }}
-            className={activeTab === 'planner' ? 'h-[calc(100vh-130px)]' : ''}
-          >
-            {activeTab === 'planner' && <GanttPlanner />}
-            {activeTab === 'tracker' && <DailyTracker />}
-            {activeTab === 'coach' && <ADHDCoach />}
-            {activeTab === 'review' && <Retrospect />}
-          </motion.div>
-        </AnimatePresence>
+      <main style={{ flex: 1, padding: view === 'daily' ? '32px 32px 80px' : '24px 24px 80px', overflowY: 'auto' }}>
+        {view === 'daily'  && (
+          <DailyTracker
+            now={now}
+            logs={logs}
+            addLog={addLog}
+            completeBlock={completeBlock}
+            completedIds={completedIds}
+            accent={ACCENT}
+          />
+        )}
+        {view === 'master' && (
+          <MasterSchedule
+            accent={ACCENT}
+            completedIds={completedIds}
+            addLog={addLog}
+          />
+        )}
+        {view === 'plan'   && (
+          <PlanView accent={ACCENT} addLog={addLog} />
+        )}
+        {view === 'retro'  && (
+          <Retrospect accent={ACCENT} logs={logs} />
+        )}
       </main>
+
+      {logsOpen && (
+        <LogPanel logs={logs} addLog={addLog} accent={ACCENT} onClose={() => setLogsOpen(false)} />
+      )}
 
       <Toaster position="bottom-center" />
     </div>
