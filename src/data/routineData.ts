@@ -1,5 +1,6 @@
 // ============ ROUTINE DATA ============
 // All app data: subjects, curriculum, routine blocks, tasks, today's plan
+import mathCurriculum from '../assets/math-curriculum.json';
 
 export interface Subject {
   id: string;
@@ -14,6 +15,7 @@ export interface Topic {
   status: 'todo' | 'inprogress' | 'done';
   progress: number;
   lastTouched?: string;
+  notes?: string;
 }
 
 export interface RoutineBlock {
@@ -27,6 +29,18 @@ export interface RoutineBlock {
   sub?: string[];
 }
 
+export interface SubTask {
+  id: string;
+  label: string;
+  done: boolean;
+}
+
+export interface Thought {
+  id: string;
+  text: string;
+  ts: number;
+}
+
 export interface WeekTask {
   id: string;
   subject: string;
@@ -35,6 +49,48 @@ export interface WeekTask {
   due: string;
   priority: 'low' | 'med' | 'high';
   status: 'todo' | 'inprogress' | 'done';
+  // Extended fields
+  curriculumRef?: string;
+  resumeNote?: string;
+  progress?: number;
+  subtasks?: SubTask[];
+  thoughts?: Thought[];
+}
+
+export interface CurriculumResource {
+  type: string;
+  title: string;
+  url: string;
+}
+
+export interface CurriculumTopic {
+  id: string;
+  label: string;
+  grade?: number;
+  subtopics: string[];
+  prerequisites: string[];
+  status: 'todo' | 'inprogress' | 'done';
+  progress: number;
+  lastTouched: string | null;
+  notes: string;
+  resources: CurriculumResource[];
+}
+
+export interface CurriculumPhase {
+  id: string;
+  name: string;
+  focus: string;
+  gradeRange: [number, number];
+  phaseType: string;
+  prerequisites: string[];
+  topics: CurriculumTopic[];
+}
+
+export interface CurriculumData {
+  schemaVersion: number;
+  subject: { id: string; name: string; label: string; color: string };
+  dependencyMap: { edges: { from: string; to: string; note: string }[] };
+  phases: CurriculumPhase[];
 }
 
 export interface BlockAssignment {
@@ -93,24 +149,24 @@ export const CURRICULUM: Record<string, Topic[]> = {
 };
 
 export const ROUTINE: RoutineBlock[] = [
-  { id: 'r1',  start: '06:00', end: '06:30', title: 'Wake + light exposure',    kind: 'core',     studySlot: false, notes: 'Get outside or open blinds immediately. 10–15 min of natural light sets your circadian rhythm.' },
-  { id: 'r2',  start: '06:30', end: '07:00', title: 'Short movement',            kind: 'core',     studySlot: false, notes: 'Light stretching or walk. No screens.' },
-  { id: 'r3',  start: '07:00', end: '07:25', title: 'Morning hygiene + prep',    kind: 'activity', studySlot: false, notes: 'Shower, dress, get ready. Use a checklist if needed.' },
-  { id: 'r4',  start: '07:25', end: '07:45', title: 'Protein-dominant breakfast',kind: 'core',     studySlot: false, notes: 'Eggs / Greek yogurt / protein shake. Avoid high-sugar cereals — they crash dopamine.' },
-  { id: 'r5',  start: '07:45', end: '08:15', title: 'Planning micro-ritual',     kind: 'activity', studySlot: false, notes: 'Open planner, pick today\'s top 3, assign subjects to blocks. This is the only planning for the day.' },
-  { id: 'r6',  start: '08:25', end: '10:30', title: 'Deep work block 1 (high cognitive)', kind: 'study', studySlot: true },
-  { id: 'r7',  start: '10:30', end: '10:45', title: 'Mid-morning anti-crash break', kind: 'break', studySlot: false, notes: 'Walk, snack (nuts/fruit). No social media. Phone stays away.' },
-  { id: 'r8',  start: '10:45', end: '12:30', title: 'Deep work block 2',          kind: 'study',    studySlot: true },
-  { id: 'r9',  start: '12:30', end: '13:15', title: 'Lunch (slow-energy meal)',   kind: 'core',     studySlot: false, notes: 'Protein + complex carbs. Avoid refined carbs at lunch — afternoon crash is real.' },
-  { id: 'r10', start: '13:15', end: '13:30', title: 'Brief rest / walk',         kind: 'break',    studySlot: false, notes: 'Light walk or close eyes. No screens.' },
-  { id: 'r11', start: '13:30', end: '15:00', title: 'Deep work block 3',         kind: 'study',    studySlot: true },
-  { id: 'r12', start: '15:00', end: '15:15', title: 'Movement + snack',          kind: 'break',    studySlot: false, notes: 'Small snack. Move around — resets focus for the last block.' },
-  { id: 'r13', start: '15:15', end: '16:45', title: 'Deep work block 4',         kind: 'study',    studySlot: true },
-  { id: 'r14', start: '16:45', end: '18:00', title: 'Errands / outdoor time',    kind: 'activity', studySlot: false, notes: 'Outdoor errands, exercise, or social time. Transition out of study mode.' },
-  { id: 'r15', start: '18:00', end: '19:00', title: 'Dinner',                    kind: 'core',     studySlot: false, notes: 'Slightly lighter than lunch. Vegetables + protein; moderate carbs. Avoid very heavy, very spicy, or high-sugar meals.', sub: ['Omega-3 + Vit D if not taken at lunch'] },
-  { id: 'r16', start: '19:00', end: '20:30', title: 'Light review / reading',    kind: 'study',    studySlot: false, notes: 'Low cognitive load — re-read notes, flashcards, podcasts. No new heavy material.' },
-  { id: 'r17', start: '20:30', end: '21:30', title: 'Low-stim leisure',          kind: 'core',     studySlot: false, notes: 'Reading, light TV, music. Screens ok but nothing stimulating.' },
-  { id: 'r18', start: '21:30', end: '22:30', title: 'Wind-down ritual',          kind: 'core',     studySlot: false, notes: 'Dim lights, no screens after 22:00. Journal or read physical book.' },
+  { id: 'r1',  start: '06:00', end: '06:30', title: 'Wake + light',      kind: 'core',     studySlot: false, notes: 'Get outside or open blinds immediately. 10–15 min of natural light sets your circadian rhythm.' },
+  { id: 'r2',  start: '06:30', end: '07:00', title: 'Stretching',        kind: 'core',     studySlot: false, notes: 'Light stretching or walk. No screens.' },
+  { id: 'r3',  start: '07:00', end: '08:00', title: 'Breakfast + walk',  kind: 'core',     studySlot: false, notes: 'Protein-dominant breakfast. Eggs / Greek yogurt / protein shake. Walk outside after.' },
+  { id: 'r4',  start: '08:00', end: '08:15', title: 'Setup workspace',   kind: 'activity', studySlot: false, notes: 'Clear desk, open planner, prepare water and snacks. No distractions.' },
+  { id: 'r5',  start: '08:15', end: '08:25', title: 'Morning ritual',    kind: 'activity', studySlot: false, notes: 'Open planner, pick today\'s top 3, assign subjects to blocks. This is the only planning for the day.' },
+  { id: 'r6',  start: '08:30', end: '10:15', title: 'Deep work A',       kind: 'study',    studySlot: true  },
+  { id: 'r7',  start: '10:15', end: '10:30', title: 'Movement break',    kind: 'break',    studySlot: false, notes: 'Walk, snack (nuts/fruit). No social media. Phone stays away.' },
+  { id: 'r8',  start: '10:30', end: '12:15', title: 'Deep work B',       kind: 'study',    studySlot: true  },
+  { id: 'r9',  start: '12:15', end: '13:15', title: 'Lunch + rest',      kind: 'core',     studySlot: false, notes: 'Protein + complex carbs. Avoid refined carbs at lunch — afternoon crash is real.' },
+  { id: 'r10', start: '13:15', end: '13:30', title: 'Re-entry',          kind: 'activity', studySlot: false, notes: 'Light walk or close eyes. No screens. Transition back into focus.' },
+  { id: 'r11', start: '13:30', end: '15:00', title: 'Deep work C',       kind: 'study',    studySlot: true  },
+  { id: 'r12', start: '15:00', end: '15:15', title: 'Snack break',       kind: 'break',    studySlot: false, notes: 'Small snack. Move around — resets focus for the last block.' },
+  { id: 'r13', start: '15:15', end: '16:45', title: 'Deep work D',       kind: 'study',    studySlot: true  },
+  { id: 'r14', start: '16:45', end: '18:00', title: 'Errands / outdoor', kind: 'activity', studySlot: false, notes: 'Outdoor errands, exercise, or social time. Transition out of study mode.' },
+  { id: 'r15', start: '18:00', end: '19:00', title: 'Dinner + family',   kind: 'core',     studySlot: false, notes: 'Slightly lighter than lunch. Vegetables + protein; moderate carbs.', sub: ['Omega-3 + Vit D if not taken at lunch'] },
+  { id: 'r16', start: '19:00', end: '20:30', title: 'Light review',      kind: 'study',    studySlot: false, notes: 'Low cognitive load — re-read notes, flashcards, podcasts. No new heavy material.' },
+  { id: 'r17', start: '20:30', end: '21:30', title: 'Wind-down',         kind: 'core',     studySlot: false, notes: 'Dim lights, no screens after 21:30. Reading, light music.' },
+  { id: 'r18', start: '21:30', end: '22:30', title: 'Reading',           kind: 'core',     studySlot: false, notes: 'Physical book only. No screens. Wind down to sleep.' },
 ];
 
 export const WEEK_TASKS: WeekTask[] = [
@@ -134,6 +190,33 @@ export const TODAY_PLAN: TodayPlan = {
     r13: { subject: 'handson',     topic: 'h-osc',    task: 't8' },
     r16: { subject: 'math',        topic: 'm-frac',   task: null },
   },
+};
+
+export const GUIDANCE_BY_KIND: Record<string, { do: string[]; dont: string[]; supplements: string[] }> = {
+  core: {
+    do: ['Hydrate (250ml water)', 'Get sunlight on face for 2 min', 'Slow nasal breathing'],
+    dont: ['Phone in hand', 'Skip the meal', 'Stack tasks here'],
+    supplements: ['Multivitamin (with breakfast)', 'Omega-3 (with food)'],
+  },
+  activity: {
+    do: ['Clear desk before starting', 'Set one micro-goal for the next block', 'Stand up to transition'],
+    dont: ['Open social media', 'Start a new conversation thread'],
+    supplements: [],
+  },
+  break: {
+    do: ['Walk 3–5 min', 'Look at distance (20-20-20)', 'Stretch shoulders + neck'],
+    dont: ['Doomscroll', 'Stay seated', 'Start a new task'],
+    supplements: ['Water', 'Light snack if hungry'],
+  },
+  study: {
+    do: ['Phone in another room', 'Single tab / single book', 'Mark a stop-point at the end'],
+    dont: ['Multitask', 'Open email or chat', 'Reach for sugar'],
+    supplements: ['L-theanine + caffeine (optional)', 'Water at desk'],
+  },
+};
+
+export const CURRICULA: Record<string, CurriculumData> = {
+  math: mathCurriculum as CurriculumData,
 };
 
 // ── Helpers ──

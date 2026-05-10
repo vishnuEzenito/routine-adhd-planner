@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  ROUTINE, TODAY_PLAN, subjectById, topicById, taskById, toMin,
-  type LogEntry, type RoutineBlock
+  ROUTINE, GUIDANCE_BY_KIND, subjectById, topicById, taskById, toMin,
+  type LogEntry, type TodayPlan, type WeekTask
 } from '../data/routineData';
 
 interface Props {
@@ -12,9 +12,12 @@ interface Props {
   completedIds: Set<string>;
   accent: string;
   focusMode?: boolean;
+  todayPlan: TodayPlan;
+  setWeekTasks?: (tasks: WeekTask[]) => void;
+  weekTasks?: WeekTask[];
 }
 
-export default function DailyTracker({ now, addLog, completeBlock, completedIds, accent, focusMode }: Props) {
+export default function DailyTracker({ now, addLog, completeBlock, completedIds, accent, focusMode, todayPlan, setWeekTasks, weekTasks = [] }: Props) {
   const computedIdx = useMemo(() => {
     const cur = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     let i = ROUTINE.findIndex(b => cur >= b.start && cur <= b.end);
@@ -29,12 +32,14 @@ export default function DailyTracker({ now, addLog, completeBlock, completedIds,
   const [subDone, setSubDone] = useState<Record<string, boolean>>({});
   const [showCheckIn, setShowCheckIn] = useState(false);
   const [showQuickLog, setShowQuickLog] = useState(false);
+  const [showGuidance, setShowGuidance] = useState(false);
+  const [showCompleteModal, setShowCompleteModal] = useState(false);
 
-  useEffect(() => { setSubDone({}); }, [idx]);
+  useEffect(() => { setSubDone({}); setShowGuidance(false); }, [idx]);
 
   const block = ROUTINE[idx];
   const next = ROUTINE[idx + 1];
-  const assignment = TODAY_PLAN.assignments[block.id];
+  const assignment = todayPlan.assignments[block.id];
 
   const subtasks = useMemo(() => {
     if (block.studySlot && assignment) {
@@ -72,28 +77,33 @@ export default function DailyTracker({ now, addLog, completeBlock, completedIds,
     ? (subjectById(assignment.subject)?.accent || accent)
     : accent;
 
+  const guidance = GUIDANCE_BY_KIND[block.kind] || GUIDANCE_BY_KIND.core;
+
   return (
-    <div className="dv-wrap" data-focus={focusMode ? 'true' : 'false'}>
+    <div className="dv-page" data-focus={focusMode ? 'true' : 'false'}>
       {!focusMode && (
-        <div className="dv-strip">
-          {ROUTINE.map((b, i) => {
-            const done = completedIds.has(b.id);
-            const cur = i === idx;
-            return (
-              <button
-                key={b.id}
-                className={`dv-strip-cell${done ? ' done' : ''}${cur ? ' current' : ''}`}
-                onClick={() => setIdx(i)}
-                title={`${b.start} ${b.title}`}
-                style={cur ? { '--c': accent } as React.CSSProperties : {}}
-              >
-                <span className="dv-strip-time">{b.start}</span>
-              </button>
-            );
-          })}
+        <div className="dv-strip-wrap">
+          <div className="dv-strip">
+            {ROUTINE.map((b, i) => {
+              const done = completedIds.has(b.id);
+              const cur = i === idx;
+              return (
+                <button
+                  key={b.id}
+                  className={`dv-strip-cell kind-${b.kind}${done ? ' done' : ''}${cur ? ' current' : ''}`}
+                  onClick={() => setIdx(i)}
+                  title={`${b.start} – ${b.end} · ${b.title}`}
+                  style={cur ? { '--c': accent } as React.CSSProperties : {}}
+                >
+                  <span className="dv-strip-time">{b.start}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
+    <div className="dv-wrap" data-focus={focusMode ? 'true' : 'false'}>
       <div className="dv-card">
         <div className="dv-timer-zone">
           <div className="dv-meta">
@@ -183,9 +193,39 @@ export default function DailyTracker({ now, addLog, completeBlock, completedIds,
             </ul>
           )}
 
+          <button className="dv-guide-toggle" onClick={() => setShowGuidance(g => !g)}>
+            {showGuidance ? '− Hide' : '+ Show'} guidance for this block
+          </button>
+          {showGuidance && (
+            <div className="dv-guidance">
+              <div className="dv-guide-col">
+                <div className="dv-guide-head dv-guide-do">DO</div>
+                <ul>{guidance.do.map((item, i) => <li key={i}>{item}</li>)}</ul>
+              </div>
+              <div className="dv-guide-col">
+                <div className="dv-guide-head dv-guide-dont">{"DON'T"}</div>
+                <ul>{guidance.dont.map((item, i) => <li key={i}>{item}</li>)}</ul>
+              </div>
+              {guidance.supplements.length > 0 && (
+                <div className="dv-guide-col">
+                  <div className="dv-guide-head dv-guide-supp">SUPPLEMENTS</div>
+                  <ul>{guidance.supplements.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                </div>
+              )}
+            </div>
+          )}
+
           <button
             className={`dv-complete${isComplete ? ' done' : ''}`}
-            onClick={() => completeBlock(block.id, !isComplete)}
+            onClick={() => {
+              if (isComplete) {
+                completeBlock(block.id, false);
+              } else if (isStudy) {
+                setShowCompleteModal(true);
+              } else {
+                completeBlock(block.id, true);
+              }
+            }}
           >
             {isComplete ? '✓ Block completed' : 'Complete block'}
           </button>
@@ -228,6 +268,36 @@ export default function DailyTracker({ now, addLog, completeBlock, completedIds,
           accent={accent}
         />
       )}
+      {showCompleteModal && isStudy && (
+        <BlockCompleteModal
+          block={block}
+          assignment={assignment}
+          weekTasks={weekTasks}
+          onClose={() => setShowCompleteModal(false)}
+          accent={accent}
+          onSave={(opts) => {
+            completeBlock(block.id, true);
+            addLog({ type: 'note', label: `Block complete: ${block.title}${opts.resumeNote ? ` — ${opts.resumeNote}` : opts.finished ? ' — topic done' : ''}` });
+            if (setWeekTasks && assignment?.task) {
+              const updatedTasks = weekTasks.map(t => {
+                if (t.id !== assignment.task) return t;
+                return {
+                  ...t,
+                  status: opts.finished ? ('done' as const) : ('inprogress' as const),
+                  resumeNote: opts.resumeNote || t.resumeNote,
+                  progress: opts.finished ? 1 : t.progress,
+                  thoughts: opts.thought
+                    ? [...(t.thoughts || []), { id: 'th-' + Date.now(), text: opts.thought, ts: Date.now() }]
+                    : t.thoughts,
+                };
+              });
+              setWeekTasks(updatedTasks);
+            }
+            setShowCompleteModal(false);
+          }}
+        />
+      )}
+    </div>
     </div>
   );
 }
@@ -274,6 +344,85 @@ function CheckInPopup({ onClose, onLog, accent }: { onClose: () => void; onLog: 
           })}
         >
           Log Check-in
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── Block Complete Modal ──
+function BlockCompleteModal({ block, assignment, weekTasks, onClose, accent, onSave }: {
+  block: typeof ROUTINE[0];
+  assignment: ReturnType<typeof taskById> extends undefined ? undefined : { subject: string; topic: string; task: string | null };
+  weekTasks: WeekTask[];
+  onClose: () => void;
+  accent: string;
+  onSave: (opts: { finished: boolean; resumeNote: string; thought: string }) => void;
+}) {
+  const [finished, setFinished] = useState(false);
+  const [resumeNote, setResumeNote] = useState('');
+  const [thought, setThought] = useState('');
+  const task = assignment?.task ? weekTasks.find(t => t.id === assignment.task) : null;
+
+  return (
+    <div className="dv-popup-bg" onClick={onClose}>
+      <div className="dv-popup" onClick={e => e.stopPropagation()} style={{ maxWidth: 460 }}>
+        <div className="dv-popup-head">
+          <span>Block complete</span>
+          <button onClick={onClose}>×</button>
+        </div>
+        <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16 }}>
+          {block.title}{task ? ` · ${task.label}` : ''}
+        </div>
+
+        <div style={{ marginBottom: 14 }}>
+          <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8, color: 'var(--ink)' }}>Did you finish the topic?</div>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <label className={`dv-modal-option${finished ? ' active' : ''}`} style={finished ? { borderColor: accent, color: accent } : {}}>
+              <input type="radio" name="finish" checked={finished} onChange={() => setFinished(true)} style={{ display: 'none' }} />
+              <span className="dv-modal-radio" style={finished ? { background: accent, borderColor: accent } : {}}>
+                {finished && <span style={{ color: 'white', fontSize: 10 }}>✓</span>}
+              </span>
+              Yes, topic done
+            </label>
+            <label className={`dv-modal-option${!finished ? ' active' : ''}`} style={!finished ? { borderColor: accent, color: accent } : {}}>
+              <input type="radio" name="finish" checked={!finished} onChange={() => setFinished(false)} style={{ display: 'none' }} />
+              <span className="dv-modal-radio" style={!finished ? { background: accent, borderColor: accent } : {}}>
+                {!finished && <span style={{ color: 'white', fontSize: 10 }}>●</span>}
+              </span>
+              No, will resume
+            </label>
+          </div>
+        </div>
+
+        {!finished && (
+          <div style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6, color: 'var(--ink)' }}>Resume note — where did you stop?</div>
+            <textarea
+              placeholder="e.g. Stopped at problem 4B — need to check formula derivation"
+              value={resumeNote}
+              onChange={e => setResumeNote(e.target.value)}
+              rows={2}
+            />
+          </div>
+        )}
+
+        <div style={{ marginBottom: 18 }}>
+          <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6, color: 'var(--ink)' }}>Add a thought or question (optional)</div>
+          <textarea
+            placeholder="Any insight, confusion, or follow-up question?"
+            value={thought}
+            onChange={e => setThought(e.target.value)}
+            rows={2}
+          />
+        </div>
+
+        <button
+          className="dv-popup-cta"
+          style={{ background: accent }}
+          onClick={() => onSave({ finished, resumeNote: resumeNote.trim(), thought: thought.trim() })}
+        >
+          Save &amp; complete block
         </button>
       </div>
     </div>

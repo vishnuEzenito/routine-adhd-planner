@@ -7,7 +7,7 @@ import MasterSchedule from './components/MasterSchedule';
 import PlanView from './components/PlanView';
 import Retrospect from './components/Retrospect';
 import LogPanel from './components/LogPanel';
-import { SEED_LOGS, type LogEntry } from './data/routineData';
+import { SEED_LOGS, TODAY_PLAN, WEEK_TASKS, type LogEntry, type TodayPlan, type WeekTask } from './data/routineData';
 
 const ACCENT = '#0097E6';
 
@@ -43,6 +43,9 @@ export default function App() {
   const [now, setNow] = useState(new Date());
   const [completedIds, setCompletedIds] = useState<Set<string>>(new Set());
   const [logsOpen, setLogsOpen] = useState(false);
+  // Lifted shared state so Plan, Today, and Master all read the same data
+  const [todayPlan, setTodayPlan] = useState<TodayPlan>(TODAY_PLAN);
+  const [weekTasks, setWeekTasks] = useState<WeekTask[]>(WEEK_TASKS);
 
   // Live clock
   useEffect(() => {
@@ -99,6 +102,8 @@ export default function App() {
     addLog({ type: 'block_complete', label: done ? `Block completed: ${id}` : `Block reopened: ${id}` });
   }, [addLog]);
 
+  const navigate = useCallback((v: string) => setView(v as View), []);
+
   const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
   return (
@@ -140,7 +145,7 @@ export default function App() {
         </div>
       </header>
 
-      <main style={{ flex: 1, padding: view === 'daily' ? '32px 32px 80px' : '24px 24px 80px', overflowY: 'auto' }}>
+      <main className={`app-main is-${view}`}>
         {view === 'daily'  && (
           <DailyTracker
             now={now}
@@ -149,6 +154,9 @@ export default function App() {
             completeBlock={completeBlock}
             completedIds={completedIds}
             accent={ACCENT}
+            todayPlan={todayPlan}
+            weekTasks={weekTasks}
+            setWeekTasks={setWeekTasks}
           />
         )}
         {view === 'master' && (
@@ -156,10 +164,23 @@ export default function App() {
             accent={ACCENT}
             completedIds={completedIds}
             addLog={addLog}
+            todayPlan={todayPlan}
+            setTodayPlan={setTodayPlan}
+            weekTasks={weekTasks}
+            setWeekTasks={setWeekTasks}
+            onNavigate={navigate}
           />
         )}
         {view === 'plan'   && (
-          <PlanView accent={ACCENT} addLog={addLog} />
+          <PlanView
+            accent={ACCENT}
+            addLog={addLog}
+            todayPlan={todayPlan}
+            setTodayPlan={setTodayPlan}
+            weekTasks={weekTasks}
+            setWeekTasks={setWeekTasks}
+            onNavigate={navigate}
+          />
         )}
         {view === 'retro'  && (
           <Retrospect accent={ACCENT} logs={logs} />

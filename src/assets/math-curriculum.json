@@ -1,0 +1,309 @@
+{
+  "schemaVersion": 1,
+  "subject": {
+    "id": "math",
+    "name": "Mathematics",
+    "label": "Mathematics",
+    "color": "oklch(0.62 0.16 30)"
+  },
+  "dependencyMap": {
+    "edges": [
+      { "from": "m-frac", "to": "m-dec",  "note": "Fractions before decimals" },
+      { "from": "m-dec",  "to": "m-int",  "note": "Decimals before integers" },
+      { "from": "m-int",  "to": "m-rat",  "note": "Integers before rational numbers" },
+      { "from": "m-rat",  "to": "m-alg",  "note": "Rational numbers before algebra" },
+      { "from": "m-alg",  "to": "m-lin",  "note": "Algebra before linear equations" },
+      { "from": "m-lin",  "to": "m-quad", "note": "Linear before quadratic" },
+      { "from": "m-quad", "to": "m-func", "note": "Quadratics introduce functions" },
+      { "from": "m-func", "to": "m-trig", "note": "Functions before trigonometry" }
+    ]
+  },
+  "phases": [
+    {
+      "id": "phase-1",
+      "name": "Number Foundations",
+      "focus": "Build intuition for number types and operations",
+      "gradeRange": [6, 7],
+      "phaseType": "foundation",
+      "prerequisites": [],
+      "topics": [
+        {
+          "id": "m-frac",
+          "label": "Fractions",
+          "grade": 6,
+          "subtopics": ["Proper & improper fractions", "Equivalent fractions", "Adding & subtracting", "Multiplying & dividing", "Mixed numbers"],
+          "prerequisites": [],
+          "status": "inprogress",
+          "progress": 0.65,
+          "lastTouched": "yesterday",
+          "notes": "Currently on exercise set 4 — multiplication of mixed numbers.",
+          "resources": [
+            { "type": "video", "title": "Fractions - Khan Academy", "url": "https://www.khanacademy.org/math/cc-sixth-grade-math/cc-6th-factors-and-multiples" },
+            { "type": "book",  "title": "Art of Problem Solving Pre-Algebra §3", "url": "" }
+          ]
+        },
+        {
+          "id": "m-dec",
+          "label": "Decimals",
+          "grade": 6,
+          "subtopics": ["Place value", "Converting fractions↔decimals", "Operations with decimals", "Rounding & estimation"],
+          "prerequisites": ["m-frac"],
+          "status": "todo",
+          "progress": 0,
+          "lastTouched": null,
+          "notes": "",
+          "resources": [
+            { "type": "video", "title": "Decimals - Khan Academy", "url": "https://www.khanacademy.org/math/cc-sixth-grade-math/cc-6th-arithmetic-operations" }
+          ]
+        },
+        {
+          "id": "m-int",
+          "label": "Integers",
+          "grade": 6,
+          "subtopics": ["Negative numbers", "Absolute value", "Number line", "Integer operations", "Order of operations (BODMAS)"],
+          "prerequisites": ["m-dec"],
+          "status": "todo",
+          "progress": 0,
+          "lastTouched": null,
+          "notes": "",
+          "resources": [
+            { "type": "video", "title": "Integers - Khan Academy", "url": "https://www.khanacademy.org/math/cc-sixth-grade-math/cc-6th-negative-number-topic" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "phase-2",
+      "name": "Rational Numbers & Early Algebra",
+      "focus": "Bridge from arithmetic to algebraic thinking",
+      "gradeRange": [7, 7],
+      "phaseType": "bridge",
+      "prerequisites": ["phase-1"],
+      "topics": [
+        {
+          "id": "m-rat",
+          "label": "Rational numbers",
+          "grade": 7,
+          "subtopics": ["Definition & classification", "Operations with rationals", "Comparing & ordering", "Decimal expansions"],
+          "prerequisites": ["m-int"],
+          "status": "todo",
+          "progress": 0,
+          "lastTouched": null,
+          "notes": "",
+          "resources": [
+            { "type": "video", "title": "Rational Numbers - Khan Academy", "url": "https://www.khanacademy.org/math/cc-seventh-grade-math/cc-7th-fractions-decimals" }
+          ]
+        },
+        {
+          "id": "m-alg",
+          "label": "Algebraic expressions",
+          "grade": 7,
+          "subtopics": ["Variables & constants", "Writing expressions", "Simplifying expressions", "Substitution", "Expanding brackets"],
+          "prerequisites": ["m-rat"],
+          "status": "todo",
+          "progress": 0,
+          "lastTouched": null,
+          "notes": "",
+          "resources": [
+            { "type": "video", "title": "Intro to Algebra - Khan Academy", "url": "https://www.khanacademy.org/math/cc-sixth-grade-math/cc-6th-equations-and-inequalities" },
+            { "type": "book",  "title": "Art of Problem Solving Intro to Algebra §1", "url": "" }
+          ]
+        },
+        {
+          "id": "m-ratio",
+          "label": "Ratios & Proportions",
+          "grade": 7,
+          "subtopics": ["Ratio notation", "Equivalent ratios", "Proportion equations", "Percentage", "Unitary method"],
+          "prerequisites": ["m-rat"],
+          "status": "todo",
+          "progress": 0,
+          "lastTouched": null,
+          "notes": "",
+          "resources": [
+            { "type": "video", "title": "Ratios & Proportions - Khan Academy", "url": "https://www.khanacademy.org/math/cc-seventh-grade-math/cc-7th-ratio-proportion" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "phase-3",
+      "name": "Linear Algebra",
+      "focus": "Equations, graphs, and linear relationships",
+      "gradeRange": [8, 9],
+      "phaseType": "core",
+      "prerequisites": ["phase-2"],
+      "topics": [
+        {
+          "id": "m-lin",
+          "label": "Linear equations",
+          "grade": 8,
+          "subtopics": ["One-variable equations", "Two-variable equations", "Solving systems", "Word problems", "Graphing lines"],
+          "prerequisites": ["m-alg"],
+          "status": "todo",
+          "progress": 0,
+          "lastTouched": null,
+          "notes": "",
+          "resources": [
+            { "type": "video", "title": "Linear Equations - Khan Academy", "url": "https://www.khanacademy.org/math/cc-eighth-grade-math/cc-8th-linear-equations-functions" }
+          ]
+        },
+        {
+          "id": "m-coord",
+          "label": "Coordinate geometry",
+          "grade": 8,
+          "subtopics": ["Cartesian plane", "Plotting points", "Distance formula", "Midpoint formula", "Slope"],
+          "prerequisites": ["m-lin"],
+          "status": "todo",
+          "progress": 0,
+          "lastTouched": null,
+          "notes": "",
+          "resources": [
+            { "type": "video", "title": "Coordinate Geometry - Khan Academy", "url": "https://www.khanacademy.org/math/geometry/hs-geo-analytic-geometry" }
+          ]
+        },
+        {
+          "id": "m-ineq",
+          "label": "Inequalities",
+          "grade": 8,
+          "subtopics": ["One-variable inequalities", "Graphing inequalities", "Compound inequalities", "Absolute value inequalities"],
+          "prerequisites": ["m-lin"],
+          "status": "todo",
+          "progress": 0,
+          "lastTouched": null,
+          "notes": "",
+          "resources": [
+            { "type": "video", "title": "Inequalities - Khan Academy", "url": "https://www.khanacademy.org/math/cc-sixth-grade-math/cc-6th-equations-and-inequalities" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "phase-4",
+      "name": "Quadratics & Functions",
+      "focus": "Polynomial expressions and function thinking",
+      "gradeRange": [9, 10],
+      "phaseType": "core",
+      "prerequisites": ["phase-3"],
+      "topics": [
+        {
+          "id": "m-quad",
+          "label": "Quadratic expressions",
+          "grade": 9,
+          "subtopics": ["Expanding binomials", "Factoring", "Completing the square", "Quadratic formula", "Discriminant"],
+          "prerequisites": ["m-lin"],
+          "status": "todo",
+          "progress": 0,
+          "lastTouched": null,
+          "notes": "",
+          "resources": [
+            { "type": "video", "title": "Quadratics - Khan Academy", "url": "https://www.khanacademy.org/math/algebra/x2f8bb11595b61c86:quadratics-multiplying-factoring" }
+          ]
+        },
+        {
+          "id": "m-func",
+          "label": "Functions & graphs",
+          "grade": 9,
+          "subtopics": ["Function notation", "Domain & range", "Function types", "Transformations", "Composite functions"],
+          "prerequisites": ["m-quad"],
+          "status": "todo",
+          "progress": 0,
+          "lastTouched": null,
+          "notes": "",
+          "resources": [
+            { "type": "video", "title": "Functions - Khan Academy", "url": "https://www.khanacademy.org/math/algebra/x2f8bb11595b61c86:functions" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "phase-5",
+      "name": "Geometry",
+      "focus": "Shapes, proofs, and spatial reasoning",
+      "gradeRange": [8, 10],
+      "phaseType": "parallel",
+      "prerequisites": ["phase-2"],
+      "topics": [
+        {
+          "id": "m-geo-basic",
+          "label": "Lines & angles",
+          "grade": 8,
+          "subtopics": ["Types of angles", "Parallel lines & transversals", "Angle relationships", "Proofs basics"],
+          "prerequisites": [],
+          "status": "todo",
+          "progress": 0,
+          "lastTouched": null,
+          "notes": "",
+          "resources": [
+            { "type": "video", "title": "Geometry - Khan Academy", "url": "https://www.khanacademy.org/math/geometry/hs-geo-foundations" }
+          ]
+        },
+        {
+          "id": "m-triangles",
+          "label": "Triangles",
+          "grade": 8,
+          "subtopics": ["Triangle types", "Pythagorean theorem", "Triangle congruence", "Triangle similarity", "Area & perimeter"],
+          "prerequisites": ["m-geo-basic"],
+          "status": "todo",
+          "progress": 0,
+          "lastTouched": null,
+          "notes": "",
+          "resources": [
+            { "type": "video", "title": "Triangles - Khan Academy", "url": "https://www.khanacademy.org/math/geometry/hs-geo-congruence" }
+          ]
+        },
+        {
+          "id": "m-circles",
+          "label": "Circles",
+          "grade": 9,
+          "subtopics": ["Circle terminology", "Circumference & area", "Arc length", "Sector area", "Chord & tangent properties"],
+          "prerequisites": ["m-triangles"],
+          "status": "todo",
+          "progress": 0,
+          "lastTouched": null,
+          "notes": "",
+          "resources": [
+            { "type": "video", "title": "Circles - Khan Academy", "url": "https://www.khanacademy.org/math/geometry/hs-geo-circles" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "phase-6",
+      "name": "Trigonometry",
+      "focus": "Angles, ratios, and waves",
+      "gradeRange": [10, 11],
+      "phaseType": "core",
+      "prerequisites": ["phase-5", "phase-4"],
+      "topics": [
+        {
+          "id": "m-trig",
+          "label": "Trig ratios (sin, cos, tan)",
+          "grade": 10,
+          "subtopics": ["SOH-CAH-TOA", "Unit circle", "Inverse trig", "Solving right triangles"],
+          "prerequisites": ["m-triangles", "m-func"],
+          "status": "todo",
+          "progress": 0,
+          "lastTouched": null,
+          "notes": "",
+          "resources": [
+            { "type": "video", "title": "Trigonometry - Khan Academy", "url": "https://www.khanacademy.org/math/trigonometry" }
+          ]
+        },
+        {
+          "id": "m-trig-id",
+          "label": "Trig identities",
+          "grade": 10,
+          "subtopics": ["Pythagorean identities", "Sum & difference formulas", "Double angle formulas", "Proving identities"],
+          "prerequisites": ["m-trig"],
+          "status": "todo",
+          "progress": 0,
+          "lastTouched": null,
+          "notes": "",
+          "resources": [
+            { "type": "video", "title": "Trig Identities - Khan Academy", "url": "https://www.khanacademy.org/math/trigonometry/trig-equations-and-identities" }
+          ]
+        }
+      ]
+    }
+  ]
+}

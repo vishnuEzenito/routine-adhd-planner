@@ -1,0 +1,44 @@
+{
+  "_comment": "Universal curriculum template. Copy this file, rename it <subject>-curriculum.json, and replace placeholder values.",
+  "schemaVersion": 1,
+  "subject": {
+    "id": "subject-id",
+    "name": "Subject Full Name",
+    "label": "Short Label",
+    "color": "oklch(60% 0.2 250)",
+    "icon": "icon-char-or-emoji",
+    "description": "One-line description of the subject and scope"
+  },
+  "dependencyMap": {
+    "description": "High-level phase dependency tree (phase IDs as nodes)",
+    "edges": [
+      { "from": "phase-id-A", "to": "phase-id-B", "note": "optional explanation" }
+    ]
+  },
+  "phases": [
+    {
+      "id": "phase-id",
+      "name": "Phase Name",
+      "focus": "One sentence describing what conceptual goal this phase achieves.",
+      "gradeRange": [6, 8],
+      "phaseType": "foundational | extension | pillar",
+      "prerequisites": ["phase-id-of-dependency"],
+      "topics": [
+        {
+          "id": "topic-unique-id",
+          "label": "Topic Name",
+          "grade": 6,
+          "subtopics": ["Subtopic A", "Subtopic B"],
+          "prerequisites": ["topic-id-of-dependency"],
+          "status": "todo",
+          "progress": 0,
+          "lastTouched": null,
+          "notes": "",
+          "resources": [
+            { "type": "textbook | video | exercise | article", "title": "Resource Title", "url": "" }
+          ]
+        }
+      ]
+    }
+  ]
+}
